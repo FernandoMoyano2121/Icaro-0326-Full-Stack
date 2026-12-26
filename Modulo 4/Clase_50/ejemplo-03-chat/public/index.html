@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Chat privado</title>
+    <style>
+      body {
+        font-family: sans-serif;
+        max-width: 500px;
+        margin: 40px auto;
+        padding: 0 16px;
+      }
+      #mensajes {
+        height: 300px;
+        overflow-y: auto;
+        border: 1px solid #ccc;
+        padding: 10px;
+        margin-bottom: 10px;
+        /* Apila los mensajes y permite mandarlos a un lado o al otro */
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .mensaje {
+        margin: 0;
+        padding: 8px 12px;
+        border-radius: 12px;
+        max-width: 70%;
+        overflow-wrap: anywhere; /* corta las palabras muy largas */
+      }
+      .mio {
+        align-self: flex-end; /* a la derecha */
+        background: #d1f5c4;
+      }
+      .otro {
+        align-self: flex-start; /* a la izquierda */
+        background: #eeeeee;
+      }
+      input {
+        width: 100%;
+        padding: 10px;
+        font-size: 16px;
+        box-sizing: border-box;
+      }
+    </style>
+  </head>
+  <body>
+    <h1 id="titulo">Chat</h1>
+
+    <!-- Empieza vacío: los mensajes los agrega JavaScript a medida que llegan -->
+    <div id="mensajes"></div>
+
+    <!-- Usamos un form para que Enter envíe el mensaje sin programar la tecla -->
+    <form id="formulario">
+      <input id="texto" placeholder="Escribí un mensaje y apretá Enter" autocomplete="off" />
+    </form>
+
+    <!-- Es el cliente de socket.io (como socket.io-client en el ejemplo 02).
+         Lo sirve nuestro servidor automáticamente: no hay que crearlo.
+         Nos da la función io() que usamos abajo. -->
+    <script src="/socket.io/socket.io.js"></script>
+    <script>
+      // Preguntamos los datos antes de conectar. Si se deja vacío o se
+      // cancela, usamos el valor que está después de ||
+      const nombre = prompt("¿Cómo te llamás?") || "Anónimo";
+      const sala = prompt("¿A qué sala querés entrar?") || "general";
+
+      // Sin URL, se conecta al mismo servidor que entregó la página.
+      // auth manda estos datos junto con la conexión. El servidor los lee
+      // en socket.handshake.auth. (Acá también iría un token JWT).
+      const socket = io({ auth: { nombre, sala } });
+
+      // Guardamos los elementos del HTML que vamos a usar.
+      const mensajes = document.getElementById("mensajes");
+      const formulario = document.getElementById("formulario");
+      const texto = document.getElementById("texto");
+      const titulo = document.getElementById("titulo");
+
+      titulo.textContent = `Sala: ${sala}`;
+
+      // ENVIAR: apretar Enter dentro del input dispara el "submit".
+      formulario.addEventListener("submit", (e) => {
+        e.preventDefault(); // evita que se recargue la página
+
+        if (texto.value.trim() === "") return; // no enviamos vacíos
+
+        // Solo lo enviamos, no lo dibujamos acá: va a aparecer cuando
+        // el servidor nos lo devuelva (ver RECIBIR).
+        socket.emit("chat message", texto.value);
+        texto.value = ""; // limpiamos el input para el próximo mensaje
+      });
+
+      // RECIBIR: el servidor nos manda cada mensaje (también los nuestros).
+      // Nadie recarga ni pregunta "¿hay algo nuevo?": el servidor avisa solo.
+      // Eso es lo que HTTP común no puede hacer.
+      socket.on("chat message", ({ id, nombre, texto }) => {
+        const p = document.createElement("p");
+
+        // ¿Quién lo escribió? Comparamos el id del mensaje con el nuestro:
+        //   iguales   -> es mío      -> derecha, verde
+        //   distintos -> es del otro -> izquierda, gris
+        // Las dos páginas reciben LO MISMO, pero cada una lo ubica distinto.
+        const esMio = id === socket.id;
+        p.className = esMio ? "mensaje mio" : "mensaje otro";
+
+        // textContent y no innerHTML: así nadie puede inyectar código.
+        p.textContent = `${nombre}: ${texto}`;
+        mensajes.appendChild(p);
+        mensajes.scrollTop = mensajes.scrollHeight; // baja al último mensaje
+      });
+
+      // El servidor nos avisa que ya hay dos personas en esa sala.
+      socket.on("sala llena", () => {
+        titulo.textContent = `La sala ${sala} ya tiene 2 personas`;
+        texto.disabled = true; // no puede escribir
+      });
+    </script>
+  </body>
+</html>
